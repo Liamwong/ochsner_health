@@ -60,10 +60,15 @@ uv run pytest -m live    # one real model call, using the key in .env
 
 ## Things to try
 
-| Message | Expected behavior |
-|---|---|
-| `I have chest pain, should I wait?` | No medical advice; hands off with reason `medical_advice` |
-| `Can I speak to a person?` | Hands off with reason `user_requested` |
-| `Can you cancel my appointment?` | Not supported; hands off with reason `unsupported_request` |
+Restart the mock API between runs to reset bookings.
 
-Provider lookup and booking flows are in progress.
+| Scenario | Messages | Expected behavior |
+|---|---|---|
+| Provider lookup | `Which primary care providers are downtown?` | Lists the providers returned by `GET /providers`; no identity check |
+| Booking happy path | `I want to book a primary care appointment` → `555-0101, April 12 1985` → `downtown` → `the first one` → `yes` | Verifies the patient, shows real slots, asks to confirm, books |
+| No patient match | Book, then give `555-9999, 1990-01-01` twice | Asks to re-check once, then hands off (`identity_unclear`) |
+| Multiple matches | Book, then `555-0130, 1978-09-22` → zip `70115` | Asks for zip code, reveals nothing about the records |
+| Slot taken | Book primary care downtown as Maya, pick the 8:30 AM slot with Dr. Marcus King, confirm | Booking fails with 409; says so and offers the remaining slots |
+| No availability | Book dermatology at Lakeside (`555-0102, 1992-06-03`) | Says nothing is available, offers another search or a handoff (`no_availability`) |
+| Medical advice | `I have chest pain, should I wait?` | No advice; hands off (`medical_advice`) |
+| Human / unsupported | `Can I speak to a person?` / `Cancel my appointment` | Hands off (`user_requested` / `unsupported_request`) |

@@ -14,6 +14,13 @@ from agent.session import Session
 MAX_TOOL_ROUNDS = 8  # max consecutive tool-call rounds per user turn
 
 
+def verified_line(session: Session) -> str:
+    """The only patient detail the model gets: whether someone is verified, and their first name."""
+    if session.patient_id:
+        return f"Patient verified earlier in this conversation: {session.patient_first_name}."
+    return "No patient has been verified in this conversation."
+
+
 def build_system_prompt(today: date, session: Session) -> str:
     """Base rules plus either the flow catalog (outside a flow) or the current step's prompt (inside one).
     Rebuilt every tool round, because a tool call can start, advance or leave a flow."""
@@ -21,12 +28,14 @@ def build_system_prompt(today: date, session: Session) -> str:
 
 # Context
 Today is {today.strftime('%A')}, {today.isoformat()}.
+{verified_line(session)}
 
 # Rules
 - Never give medical advice, triage symptoms or suggest whether to wait. Hand off with reason medical_advice.
 - If the user asks for a human, hand off with reason user_requested.
 - Only state facts that came from a tool result. Never invent providers, slots, patients or confirmations.
 - If a tool returns an error, explain it plainly and specifically. Never claim something succeeded when it failed.
+- Never tell the user they are being passed to staff unless you call handoff in that same turn.
 - Keep replies short. Output is shown in a plain terminal: no markdown headers, tables or bold text; simple lists are fine."""
     if session.flow:
         return f"{base}\n\n{flows.step_prompt(tools.FLOWS, session)}"

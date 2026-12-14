@@ -7,6 +7,8 @@ from typing import Any, Dict, Optional
 @dataclass
 class Session:
     patient_id: Optional[str] = None  # set once the patient is verified; attached to API calls by code
+    patient_first_name: Optional[str] = None  # the only patient detail the model sees, for greeting
+    identity_misses: int = 0  # failed phone + DOB lookups; the second one hands off (identity_unclear)
     handoff_id: Optional[str] = None  # set by a successful handoff, which ends the conversation
     handoff_utterance: Optional[str] = None  # what the assistant says to the user as it hands off
     flow: Optional[str] = None  # current flow; None means general mode (catalog, start_flow)
