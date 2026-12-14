@@ -15,6 +15,8 @@ class Session:
     flow: Optional[str] = None  # current flow; None means general mode (catalog, start_flow)
     step: Optional[str] = None  # current step within the flow
     flow_data: Dict[str, Any] = field(default_factory=dict)  # e.g. offered slots; dropped when the flow ends
+    user_turn: int = 0  # user messages so far; counted by the agent loop
+    step_entered_turn: int = 0  # user_turn when the current step was entered (for steps with await_user)
 
     @property
     def ended(self) -> bool:

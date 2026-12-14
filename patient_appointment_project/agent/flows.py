@@ -20,10 +20,13 @@ Each step file has YAML frontmatter and a prompt body:
     functions: [search_patient]     # functions/<name>.py files the model may call in this step
     transitions:                    # outcome returned by a function -> next step, or `exit` when the flow is done
       one_match: choose_specialty
+    await_user: true                # optional: offer this step's functions only after a new user message
     ---
     Prompt for the model at this step...
 
 The model never picks the next step. A flow function returns {"outcome": ...} and code looks it up in `transitions`.
+`await_user` makes a step wait for the user: in the turn the step is entered (e.g. right after a slot is held),
+its functions are hidden, so the model can only reply, and they appear once the user answers.
 """
 
 import importlib.util
@@ -46,6 +49,7 @@ class Step:
     prompt: str
     functions: List[str] = field(default_factory=list)
     transitions: Dict[str, str] = field(default_factory=dict)
+    await_user: bool = False  # functions hidden until a user message arrives after the step is entered
 
 
 @dataclass
@@ -106,7 +110,8 @@ def load_flow(flow_dir: Path) -> Flow:
         step_meta, prompt = parse_frontmatter(path)
         steps[path.stem] = Step(name=path.stem, summary=step_meta.get("summary", ""), prompt=prompt,
                                 functions=step_meta.get("functions") or [],
-                                transitions=step_meta.get("transitions") or {})
+                                transitions=step_meta.get("transitions") or {},
+                                await_user=bool(step_meta.get("await_user", False)))
     if meta.get("entry") not in steps:
         raise ValueError(f"flow {flow}: flow.md entry {meta.get('entry')!r} is not a step")
     if not meta.get("description"):
@@ -157,6 +162,7 @@ def start(flows: Dict[str, Flow], session: Session, name: str) -> Dict[str, Any]
     if name not in flows:
         return {"success": False, "error": f"Unknown flow: {name}. Available: {', '.join(flows)}"}
     session.flow, session.step, session.flow_data = name, flows[name].entry, {}
+    session.step_entered_turn = session.user_turn
     return {"success": True, "flow": name, "step": session.step}
 
 
@@ -173,6 +179,14 @@ def advance(flows: Dict[str, Flow], session: Session, result: Dict[str, Any]) ->
         leave(session)
     elif target:
         session.step = target
+        session.step_entered_turn = session.user_turn
+
+
+def step_functions_offered(step: Step, session: Session) -> List[str]:
+    """The step's functions the model may call now. An await_user step offers none in the turn it was entered."""
+    if step.await_user and session.user_turn <= session.step_entered_turn:
+        return []
+    return step.functions
 
 
 def catalog_prompt(flows: Dict[str, Flow]) -> str:

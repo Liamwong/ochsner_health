@@ -97,6 +97,7 @@ def get_agent_reply(client: OpenAI, model: str, messages: list, session: Session
     """
     start = time.perf_counter()
     result = Result()
+    session.user_turn += 1  # one call per user message; await_user steps compare against this
 
     for _ in range(MAX_TOOL_ROUNDS):
         messages[0]["content"] = build_system_prompt(date.today(), session)

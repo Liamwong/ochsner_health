@@ -5,6 +5,7 @@ transitions:
   booked: exit
   slot_taken: choose_slot
   change: choose_slot
+await_user: true
 ---
 Read back the held slot (time, provider, location, specialty) and ask the user to confirm they want to book it.
 

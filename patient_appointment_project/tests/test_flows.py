@@ -244,3 +244,17 @@ def test_transitions_are_recorded_with_reason(demo):
     ]
     assert result.position == "general"
     assert "transition" not in str(client.requests[-1]["messages"])  # debug info never reaches the model
+
+
+def test_await_user_step_hides_functions_until_next_user_message(tmp_path, monkeypatch):
+    waiting = SHOW.replace("summary: Show the results.", "summary: Show the results.\nfunctions: [lookup]\nawait_user: true")
+    loaded = flows.load_flows(write_flow(tmp_path, ask=ASK, show=waiting))
+    monkeypatch.setattr(tools, "FLOWS", loaded)
+    session = Session()
+    tools.execute_function("start_flow", {"name": "demo"}, session)
+
+    tools.execute_function("lookup", {"outcome": "found"}, session)  # enters `show` this turn
+    assert names(tools.tools_for(session)) == {"handoff", "exit_flow"}
+
+    session.user_turn += 1  # the user replies
+    assert names(tools.tools_for(session)) == {"handoff", "exit_flow", "lookup"}

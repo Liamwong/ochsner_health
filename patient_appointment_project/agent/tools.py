@@ -112,13 +112,13 @@ FUNCTIONS = {
 def tools_for(session: Session) -> List[Dict[str, Any]]:
     """The tools the model may use right now. Code decides this, not the prompt.
     Outside a flow: every general tool except exit_flow. Inside: every general tool except start_flow,
-    plus the current step's flow functions."""
+    plus the current step's flow functions (none yet if the step awaits the user's next message)."""
     step = flows.current_step(FLOWS, session)
     if step is None:
         hidden = {"exit_flow"} if FLOWS else {"exit_flow", "start_flow"}
         return [tool for tool in TOOLS if tool["function"]["name"] not in hidden]
     general = [tool for tool in TOOLS if tool["function"]["name"] != "start_flow"]
-    return general + [FLOWS[session.flow].schemas[name] for name in step.functions]
+    return general + [FLOWS[session.flow].schemas[name] for name in flows.step_functions_offered(step, session)]
 
 
 def execute_function(function_name: str, arguments: Dict[str, Any], session: Session) -> Dict[str, Any]:

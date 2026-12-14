@@ -17,8 +17,8 @@ EXIT_COMMANDS = {"exit", "quit"}
 
 # (usage, description) for /help, in display order
 HELP_ENTRIES = [
-    ("<message>", "Ask anything. Follow-up messages use the conversation so far."),
-    ("/debug", "Toggle debug output: after each reply, show the tool calls, time per step and token usage."),
+    ("<message>", "Find a provider or book an appointment. Follow-up messages use the conversation so far."),
+    ("/debug", "Toggle debug output: after each reply, show tool calls, flow step changes, time per step and token usage."),
     ("/help", "Show this list."),
     ("exit, quit", "Leave the CLI. Ctrl-D also exits."),
     ("Ctrl-C", "While a reply is loading: cancel that message. At the prompt: exit."),
@@ -28,7 +28,7 @@ console = Console()
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="A general-purpose AI agent in your terminal.")
+    parser = argparse.ArgumentParser(description="Appointment scheduling assistant in your terminal.")
     parser.add_argument("prompt", nargs="*", help="Run one message and exit, instead of starting a chat")
     parser.add_argument("--provider", choices=list(PROVIDERS), help="Model provider (default: $AGENT_PROVIDER or openai)")
     parser.add_argument("--model", help="Model name (default: $AGENT_MODEL or the provider's default)")

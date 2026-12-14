@@ -1,1 +1,1 @@
-"""Agent core: model settings, tool registry and the tool loop."""
+"""Agent core: model settings, session state, flow engine, tools and the tool loop."""

@@ -62,6 +62,11 @@ def calls_to(api, path):
     return [call for call in api.calls if call["path"] == path]
 
 
+def user_replies(session):
+    """A new user message arrives (the agent loop counts these)."""
+    session.user_turn += 1
+
+
 # --- provider lookup ----------------------------------------------------------
 
 
@@ -199,7 +204,43 @@ def held_slot_session(api, appointment_response):
     run(session, "find_availability", specialty="primary_care")
     run(session, "select_slot", slot_id="slot_4001")
     assert session.step == "confirm_booking"
+    user_replies(session)
     return session
+
+
+def test_cannot_book_in_the_same_turn_the_slot_was_held(api):
+    """The confirm step waits for the user (await_user), so 'book the 9am one' can't hold and book in one reply."""
+    session = verified_session()
+    run(session, "find_availability", specialty="primary_care")
+    run(session, "select_slot", slot_id="slot_4001")
+
+    assert "book_appointment" not in {t["function"]["name"] for t in tools.tools_for(session)}
+    result = run(session, "book_appointment")
+    assert result["error"] == "book_appointment is not available at this point in the conversation"
+    assert not calls_to(api, "/appointments")
+
+    user_replies(session)
+    assert "book_appointment" in {t["function"]["name"] for t in tools.tools_for(session)}
+
+
+def test_agent_loop_cannot_hold_and_book_in_one_reply(api):
+    """End to end through the loop: the model tries select_slot then book_appointment in one turn."""
+    from agent import loop
+    from conftest import FakeClient, response, tool_call
+
+    session = verified_session()
+    run(session, "find_availability", specialty="primary_care")
+    client_ = FakeClient([
+        response(tool_calls=[tool_call("select_slot", {"slot_id": "slot_4001"})]),
+        response(tool_calls=[tool_call("book_appointment", {}, call_id="call_2")]),
+        response("You picked 9:00 AM with Dr. Elena Brooks. Shall I book it?"),
+    ])
+
+    loop.get_agent_reply(client_, "m", [{"role": "system", "content": ""}], session)
+
+    offered_after_hold = {t["function"]["name"] for t in client_.requests[1]["tools"]}
+    assert "book_appointment" not in offered_after_hold
+    assert not calls_to(api, "/appointments") and session.step == "confirm_booking"
 
 
 def test_books_the_held_slot_and_keeps_the_id_internal(api):
@@ -237,6 +278,7 @@ def test_slot_taken_returns_to_remaining_slots(api):
     session = verified_session()
     run(session, "find_availability", specialty="primary_care")
     run(session, "select_slot", slot_id="slot_conflict_001")
+    user_replies(session)
 
     result = run(session, "book_appointment")
 
@@ -249,6 +291,7 @@ def test_choose_another_slot_goes_back_without_booking(api):
     session = verified_session()
     run(session, "find_availability", specialty="primary_care")
     run(session, "select_slot", slot_id="slot_4001")
+    user_replies(session)
 
     run(session, "choose_another_slot")
 
