@@ -1,0 +1,29 @@
+# Handoff reasons the agent can choose from. Each name must be a `reason` the API accepts (POST /handoffs).
+# The descriptions are shown to the model, so write them as "use when ...".
+
+- name: user_requested
+  description: The user asks to speak with a human, staff member or real person.
+
+- name: medical_advice
+  description: >-
+    The user asks for medical advice, describes symptoms or asks whether to wait, go to the ER or take
+    medication. Never answer these yourself.
+
+- name: identity_unclear
+  description: >-
+    The patient can't be confidently identified for a patient-specific request: no match, or several
+    matches that a clarifying question did not resolve.
+
+- name: no_availability
+  description: No appointment slots are available for the requested specialty and location, and the user doesn't want to try another search.
+
+- name: api_failure
+  description: The scheduling system is down or keeps returning errors, so the request can't be completed.
+
+- name: unsupported_request
+  description: >-
+    The request is outside what this assistant supports, such as rescheduling, cancelling, billing,
+    prescriptions, or an unsupported specialty or location.
+
+- name: other
+  description: The conversation needs a human for a reason none of the above covers.
