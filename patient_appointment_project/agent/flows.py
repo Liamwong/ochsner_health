@@ -188,5 +188,11 @@ def step_prompt(flows: Dict[str, Flow], session: Session) -> str:
     """Shown inside a flow: the current step's prompt only."""
     flow, step = flows[session.flow], current_step(flows, session)
     return (f"# Current flow: {flow.name} (step: {step.name})\n"
-            "If the user wants something this flow doesn't cover, call exit_flow.\n\n"
-            f"{step.prompt}")
+            f"{step.prompt}\n\n"
+            "# Leaving this flow\n"
+            "If the step above says what to do in a situation (e.g. hand off), do that instead. Otherwise, "
+            "call exit_flow before replying when the user:\n"
+            "- won't or can't give what this step needs, or says no, stop, never mind or cancel;\n"
+            "- asks about something this step isn't for, even a quick question.\n"
+            "After exit_flow, in the same turn: answer, start another flow, or hand off. "
+            "Never stay in the flow just to chat.")
