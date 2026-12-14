@@ -1,4 +1,5 @@
 from agent import tools
+from agent.session import Session
 
 
 def test_every_tool_schema_has_a_function():
@@ -7,20 +8,20 @@ def test_every_tool_schema_has_a_function():
 
 
 def test_execute_function_unknown_name():
-    assert tools.execute_function("rm_rf", {}) == {"success": False, "error": "Unknown function: rm_rf"}
+    assert tools.execute_function("rm_rf", {}, Session()) == {"success": False, "error": "Unknown function: rm_rf"}
 
 
 def test_execute_function_wrong_arguments(ping_tool):
-    result = tools.execute_function("ping", {"extra": 1})
+    result = tools.execute_function("ping", {"extra": 1}, Session())
 
     assert result["success"] is False
     assert result["error"].startswith("Invalid arguments for ping")
 
 
 def test_execute_function_catches_tool_exceptions(monkeypatch):
-    def broken(**_):
+    def broken(session, **_):
         raise ValueError("boom")
 
     monkeypatch.setitem(tools.FUNCTIONS, "ping", broken)
 
-    assert tools.execute_function("ping", {}) == {"success": False, "error": "ping failed: boom"}
+    assert tools.execute_function("ping", {}, Session()) == {"success": False, "error": "ping failed: boom"}

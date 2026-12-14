@@ -8,21 +8,24 @@ from typing import Any, Dict, List, Optional
 
 from openai import OpenAI
 
+from agent.session import Session
 from agent.tools import TOOLS, execute_function
 
 MAX_TOOL_ROUNDS = 8  # max consecutive tool-call rounds per user turn
 
 
 def build_system_prompt(today: date) -> str:
-    """Edit this to give the agent its job. Rebuilt each turn so the date stays correct past midnight."""
-    return f"""You are a helpful general-purpose assistant running in a terminal.
+    """Rebuilt each turn so the date stays correct past midnight."""
+    return f"""You are a scheduling assistant for a medical clinic, running in a terminal.
 
 # Context
 Today is {today.strftime('%A')}, {today.isoformat()}.
 
 # Rules
-- Use a tool whenever it gives a more reliable answer than guessing.
-- If a tool returns an error, read it, then fix the call or explain the problem plainly.
+- Never give medical advice, triage symptoms or suggest whether to wait. Hand off with reason medical_advice.
+- If the user asks for a human, hand off with reason user_requested.
+- Only state facts that came from a tool result. Never invent providers, slots, patients or confirmations.
+- If a tool returns an error, explain it plainly and specifically. Never claim something succeeded when it failed.
 - Keep replies short. Output is shown in a plain terminal: no markdown headers, tables or bold text; simple lists are fine."""
 
 
@@ -37,7 +40,7 @@ class Result:
     usage: Dict[str, int] = field(default_factory=dict)
 
 
-def handle_tool_call(tool_call) -> Dict[str, Any]:
+def handle_tool_call(tool_call, session: Session) -> Dict[str, Any]:
     """Run one tool call. Returns {"name", "arguments", "result"}, which goes into Result.tool_calls."""
     name = tool_call.function.name
     try:
@@ -48,7 +51,7 @@ def handle_tool_call(tool_call) -> Dict[str, Any]:
             "arguments": tool_call.function.arguments,
             "result": {"success": False, "error": "Tool arguments were not valid JSON"},
         }
-    return {"name": name, "arguments": arguments, "result": execute_function(name, arguments)}
+    return {"name": name, "arguments": arguments, "result": execute_function(name, arguments, session)}
 
 
 def add_usage(result: Result, usage) -> None:
@@ -63,7 +66,7 @@ def add_usage(result: Result, usage) -> None:
         result.usage[key] = result.usage.get(key, 0) + (value or 0)
 
 
-def get_agent_reply(client: OpenAI, model: str, messages: list) -> Result:
+def get_agent_reply(client: OpenAI, model: str, messages: list, session: Session) -> Result:
     """Call the model, running its tool calls until it replies with text.
 
     Mutates `messages` with the assistant and tool turns. API errors (openai.OpenAIError) are raised
@@ -90,7 +93,7 @@ def get_agent_reply(client: OpenAI, model: str, messages: list) -> Result:
 
         for tool_call in message.tool_calls:
             tool_start = time.perf_counter()
-            record = handle_tool_call(tool_call)
+            record = handle_tool_call(tool_call, session)
             result.timings["tools"] += time.perf_counter() - tool_start
             result.tool_calls.append(record)
             messages.append({
@@ -98,6 +101,12 @@ def get_agent_reply(client: OpenAI, model: str, messages: list) -> Result:
                 "tool_call_id": tool_call.id,
                 "content": json.dumps(record["result"], default=str),
             })
+
+        if session.ended:
+            # A handoff (by the model or by code inside a tool) ends the turn: its utterance is the final reply.
+            result.reply = session.handoff_utterance
+            messages.append({"role": "assistant", "content": result.reply})
+            break
     else:
         result.error = f"Stopped after {MAX_TOOL_ROUNDS} tool rounds without a final answer. Try rephrasing."
 

@@ -10,6 +10,7 @@ import pytest
 
 from cli import main as cli
 from agent.config import Settings, load_settings
+from agent.session import Session
 from conftest import FakeClient, response
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -43,7 +44,7 @@ def test_help_covers_every_command():
 def test_successful_turn_is_kept():
     messages = new_messages()
 
-    ok = cli.answer(FakeClient([response("hi")]), SETTINGS, "hello", messages, debug=False)
+    ok = cli.answer(FakeClient([response("hi")]), SETTINGS, "hello", messages, Session(), debug=False)
 
     assert ok is True
     assert [m["role"] for m in messages] == ["system", "user", "assistant"]
@@ -53,7 +54,7 @@ def test_failed_turn_is_rolled_back():
     messages = new_messages()
     error = openai.OpenAIError("connection dropped")
 
-    ok = cli.answer(FakeClient([error]), SETTINGS, "hello", messages, debug=False)
+    ok = cli.answer(FakeClient([error]), SETTINGS, "hello", messages, Session(), debug=False)
 
     assert ok is False
     assert [m["role"] for m in messages] == ["system"]
@@ -85,3 +86,22 @@ def test_live_one_shot():
     )
 
     assert proc.returncode == 0, proc.stdout
+
+
+def test_conversation_closes_after_handoff(monkeypatch, capsys):
+    """After a successful handoff, the CLI shows the utterance and the reference, then stops asking for input."""
+    from conftest import tool_call
+    from services import handoff as handoff_module
+
+    monkeypatch.setattr(handoff_module.client, "request",
+                        lambda *a, **k: {"success": True, "handoffId": "ho_9", "status": "queued"})
+    arguments = {"reason": "user_requested", "summary": "Wants a person.", "utterance": "Connecting you with our staff."}
+    monkeypatch.setattr(cli, "make_client", lambda settings: FakeClient([response(tool_calls=[tool_call("handoff", arguments)])]))
+    monkeypatch.setattr(sys, "argv", ["agent"])
+    inputs = iter(["Can I talk to a human?"])
+    monkeypatch.setattr(cli.console, "input", lambda prompt: next(inputs))  # a second prompt would raise StopIteration
+
+    cli.main()
+
+    out = capsys.readouterr().out
+    assert "Connecting you with our staff." in out and "Handoff reference: ho_9" in out

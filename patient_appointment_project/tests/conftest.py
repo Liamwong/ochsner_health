@@ -44,4 +44,4 @@ class FakeClient:
 @pytest.fixture
 def ping_tool(monkeypatch):
     """Registers a trivial `ping` tool, so the agent loop can be tested independently of the real tools."""
-    monkeypatch.setitem(tools.FUNCTIONS, "ping", lambda: {"success": True, "pong": True})
+    monkeypatch.setitem(tools.FUNCTIONS, "ping", lambda session: {"success": True, "pong": True})

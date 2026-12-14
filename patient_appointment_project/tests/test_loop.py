@@ -4,6 +4,7 @@ from datetime import date
 import pytest
 
 from agent import loop
+from agent.session import Session
 from conftest import FakeClient, response, tool_call
 
 
@@ -19,7 +20,7 @@ def test_plain_reply_without_tools():
     client = FakeClient([response("Hi there")])
     messages = new_messages()
 
-    result = loop.get_agent_reply(client, "m", messages)
+    result = loop.get_agent_reply(client, "m", messages, Session())
 
     assert result.reply == "Hi there"
     assert result.error is None
@@ -34,7 +35,7 @@ def test_runs_tool_then_replies(ping_tool):
     ])
     messages = new_messages()
 
-    result = loop.get_agent_reply(client, "m", messages)
+    result = loop.get_agent_reply(client, "m", messages, Session())
 
     assert result.reply == "Pong."
     assert [call["name"] for call in result.tool_calls] == ["ping"]
@@ -52,13 +53,13 @@ def test_tool_error_goes_back_to_model():
     ])
     messages = new_messages()
 
-    loop.get_agent_reply(client, "m", messages)
+    loop.get_agent_reply(client, "m", messages, Session())
 
     assert json.loads(messages[2]["content"]) == {"success": False, "error": "Unknown function: nope"}
 
 
 def test_invalid_json_arguments():
-    record = loop.handle_tool_call(tool_call("ping", "{expr"))
+    record = loop.handle_tool_call(tool_call("ping", "{expr"), Session())
 
     assert record["arguments"] == "{expr"
     assert record["result"] == {"success": False, "error": "Tool arguments were not valid JSON"}
@@ -69,7 +70,7 @@ def test_stops_after_max_tool_rounds(monkeypatch, ping_tool):
     repeat = response(tool_calls=[tool_call("ping", {})])
     client = FakeClient([repeat, repeat])
 
-    result = loop.get_agent_reply(client, "m", new_messages())
+    result = loop.get_agent_reply(client, "m", new_messages(), Session())
 
     assert result.error.startswith("Stopped after 2 tool rounds")
     assert result.usage["model_calls"] == 2
@@ -79,4 +80,4 @@ def test_api_errors_propagate():
     client = FakeClient([RuntimeError("down")])
 
     with pytest.raises(RuntimeError):
-        loop.get_agent_reply(client, "m", new_messages())
+        loop.get_agent_reply(client, "m", new_messages(), Session())

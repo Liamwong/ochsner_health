@@ -10,6 +10,7 @@ from rich.table import Table
 from rich.text import Text
 
 from agent.loop import Result, build_system_prompt, get_agent_reply
+from agent.session import Session
 from agent.config import DEBUG, PROVIDERS, Settings, load_settings, make_client
 
 EXIT_COMMANDS = {"exit", "quit"}
@@ -86,7 +87,7 @@ def describe_api_error(error: openai.OpenAIError) -> str:
     return f"{error.__class__.__name__}: {error}"
 
 
-def answer(client, settings: Settings, text: str, messages: list, debug: bool) -> bool:
+def answer(client, settings: Settings, text: str, messages: list, session: Session, debug: bool) -> bool:
     """Run one turn. A failed turn is rolled back so the history never holds a half-finished exchange.
     Returns True on success."""
     messages[0]["content"] = build_system_prompt(date.today())
@@ -95,7 +96,7 @@ def answer(client, settings: Settings, text: str, messages: list, debug: bool) -
     failure = None
     try:
         with console.status("Thinking... (Ctrl-C to cancel)"):
-            result = get_agent_reply(client, settings.model, messages)
+            result = get_agent_reply(client, settings.model, messages, session)
     except KeyboardInterrupt:
         failure = "[dim]Cancelled.[/dim]"
     except openai.AuthenticationError as e:
@@ -127,11 +128,17 @@ def answer(client, settings: Settings, text: str, messages: list, debug: bool) -
     return result.error is None
 
 
+def render_handoff_closing(session: Session) -> None:
+    """Printed by code after the handoff utterance, so the reference number always comes from the API."""
+    console.print(f"[bold]Handoff reference: {escape(session.handoff_id)}. This conversation is now closed.[/bold]")
+
+
 def main() -> None:
     args = parse_args()
     settings = load_settings(args.provider, args.model)
     client = make_client(settings)
     messages = [{"role": "system", "content": build_system_prompt(date.today())}]
+    session = Session()
 
     if settings.needs_key:
         console.print(
@@ -139,10 +146,12 @@ def main() -> None:
         )
 
     if args.prompt:
-        ok = answer(client, settings, " ".join(args.prompt), messages, DEBUG)
-        raise SystemExit(0 if ok else 1)
+        ok = answer(client, settings, " ".join(args.prompt), messages, session, DEBUG)
+        if session.ended:
+            render_handoff_closing(session)
+        raise SystemExit(0 if ok or session.ended else 1)
 
-    console.print(f"[bold]Agent CLI[/bold] ({escape(settings.provider)}: {escape(settings.model)}). "
+    console.print(f"[bold]Scheduling Assistant[/bold] ({escape(settings.provider)}: {escape(settings.model)}). "
                   "Type /help for commands, 'exit' or 'quit' to leave.")
     debug = DEBUG
     while True:
@@ -160,7 +169,10 @@ def main() -> None:
             debug = handle_command(text.lower(), debug)
             continue
 
-        answer(client, settings, text, messages, debug)
+        answer(client, settings, text, messages, session, debug)
+        if session.ended:
+            render_handoff_closing(session)
+            break
 
 
 if __name__ == "__main__":
