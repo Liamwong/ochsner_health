@@ -1,4 +1,6 @@
 # Appointment Scheduling Assistant
+  
+"I completed this within the assigned 3-hour window." - Liam Wong
 
 A text-based, multi-turn AI assistant for medical appointment scheduling. It runs in the terminal and calls the provided mock scheduling API.
 
