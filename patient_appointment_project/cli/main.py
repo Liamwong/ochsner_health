@@ -46,11 +46,16 @@ def render_result(result: Result) -> None:
 
 
 def render_debug(result: Result) -> None:
-    """Show each tool call, the time per step and token usage, for /debug."""
+    """Show each tool call with any flow step change it caused, where the turn ended, the time per step and token
+    usage, for /debug."""
     for call in result.tool_calls:
         outcome = call["result"]
         status = "ok" if outcome.get("success") else f"error: {outcome.get('error')}"
         console.print(f"[dim]\\[tool] {escape(call['name'])}({escape(str(call['arguments']))}) -> {escape(status)}[/dim]")
+        if "transition" in call:
+            t = call["transition"]
+            console.print(f"[dim]\\[flow] {escape(t['from'])} -> {escape(t['to'])} ({escape(t['reason'])})[/dim]")
+    console.print(f"[dim]\\[step] now: {escape(result.position)}[/dim]")
     timings = ", ".join(f"{step} {seconds:.2f}s" for step, seconds in result.timings.items())
     console.print(f"[dim]\\[timings] {timings}[/dim]")
     if result.usage:

@@ -223,3 +223,24 @@ def test_exit_then_general_tools_in_same_turn(demo):
 
     assert names(client.requests[1]["tools"]) == {"handoff", "start_flow"}
     assert "- demo: Look things up." in client.requests[1]["messages"][0]["content"]
+
+
+def test_transitions_are_recorded_with_reason(demo):
+    client = FakeClient([
+        response(tool_calls=[tool_call("start_flow", {"name": "demo"})]),
+        response(tool_calls=[tool_call("lookup", {"outcome": "something_else"}, call_id="call_2")]),
+        response(tool_calls=[tool_call("lookup", {"outcome": "found"}, call_id="call_3")]),
+        response(tool_calls=[tool_call("exit_flow", {"reason": "user changed topic"}, call_id="call_4")]),
+        response("Done."),
+    ])
+
+    result = loop.get_agent_reply(client, "m", [{"role": "system", "content": ""}], Session())
+
+    assert [call.get("transition") for call in result.tool_calls] == [
+        {"from": "general", "to": "demo/ask", "reason": "start_flow"},
+        None,  # outcome with no transition: stays on the step
+        {"from": "demo/ask", "to": "demo/show", "reason": "outcome found"},
+        {"from": "demo/show", "to": "general", "reason": "exit_flow: user changed topic"},
+    ]
+    assert result.position == "general"
+    assert "transition" not in str(client.requests[-1]["messages"])  # debug info never reaches the model

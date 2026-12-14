@@ -132,6 +132,20 @@ def load_flows(flows_dir: Path) -> Dict[str, Flow]:
     return {d.name: load_flow(d) for d in sorted(flows_dir.iterdir()) if (d / "flow.md").is_file()}
 
 
+def position(session: Session) -> str:
+    """Where the session is, for debug output and traces: "<flow>/<step>", or "general" outside a flow."""
+    return f"{session.flow}/{session.step}" if session.flow else "general"
+
+
+def transition_reason(name: str, arguments: Dict[str, Any], result: Dict[str, Any]) -> str:
+    """Why the position changed: the outcome matched in the step's `transitions`, or the flow tool that moved it."""
+    if result.get("outcome"):
+        return f"outcome {result['outcome']}"
+    if name == "exit_flow":
+        return f"exit_flow: {arguments.get('reason', '')}"
+    return name
+
+
 def current_step(flows: Dict[str, Flow], session: Session) -> Optional[Step]:
     if session.flow is None:
         return None

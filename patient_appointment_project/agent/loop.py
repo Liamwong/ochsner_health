@@ -53,10 +53,12 @@ class Result:
     tool_calls: List[Dict[str, Any]] = field(default_factory=list)
     timings: Dict[str, float] = field(default_factory=lambda: {"model": 0.0, "tools": 0.0})
     usage: Dict[str, int] = field(default_factory=dict)
+    position: str = "general"  # flow/step at the end of the turn
 
 
 def handle_tool_call(tool_call, session: Session) -> Dict[str, Any]:
-    """Run one tool call. Returns {"name", "arguments", "result"}, which goes into Result.tool_calls."""
+    """Run one tool call. Returns {"name", "arguments", "result"}, plus "transition" {"from", "to", "reason"} when
+    the call moved the session to another flow step. Goes into Result.tool_calls; the model only sees "result"."""
     name = tool_call.function.name
     try:
         arguments = json.loads(tool_call.function.arguments or "{}")
@@ -66,7 +68,13 @@ def handle_tool_call(tool_call, session: Session) -> Dict[str, Any]:
             "arguments": tool_call.function.arguments,
             "result": {"success": False, "error": "Tool arguments were not valid JSON"},
         }
-    return {"name": name, "arguments": arguments, "result": tools.execute_function(name, arguments, session)}
+    before = flows.position(session)
+    record = {"name": name, "arguments": arguments, "result": tools.execute_function(name, arguments, session)}
+    after = flows.position(session)
+    if after != before:
+        record["transition"] = {"from": before, "to": after,
+                                "reason": flows.transition_reason(name, arguments, record["result"])}
+    return record
 
 
 def add_usage(result: Result, usage) -> None:
@@ -126,5 +134,6 @@ def get_agent_reply(client: OpenAI, model: str, messages: list, session: Session
     else:
         result.error = f"Stopped after {MAX_TOOL_ROUNDS} tool rounds without a final answer. Try rephrasing."
 
+    result.position = flows.position(session)
     result.timings["total"] = time.perf_counter() - start
     return result
