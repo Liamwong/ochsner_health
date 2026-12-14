@@ -8,15 +8,16 @@ from typing import Any, Dict, List, Optional
 
 from openai import OpenAI
 
+from agent import flows, tools
 from agent.session import Session
-from agent.tools import TOOLS, execute_function
 
 MAX_TOOL_ROUNDS = 8  # max consecutive tool-call rounds per user turn
 
 
-def build_system_prompt(today: date) -> str:
-    """Rebuilt each turn so the date stays correct past midnight."""
-    return f"""You are a scheduling assistant for a medical clinic, running in a terminal.
+def build_system_prompt(today: date, session: Session) -> str:
+    """Base rules plus either the flow catalog (outside a flow) or the current step's prompt (inside one).
+    Rebuilt every tool round, because a tool call can start, advance or leave a flow."""
+    base = f"""You are a scheduling assistant for a medical clinic, running in a terminal.
 
 # Context
 Today is {today.strftime('%A')}, {today.isoformat()}.
@@ -27,6 +28,11 @@ Today is {today.strftime('%A')}, {today.isoformat()}.
 - Only state facts that came from a tool result. Never invent providers, slots, patients or confirmations.
 - If a tool returns an error, explain it plainly and specifically. Never claim something succeeded when it failed.
 - Keep replies short. Output is shown in a plain terminal: no markdown headers, tables or bold text; simple lists are fine."""
+    if session.flow:
+        return f"{base}\n\n{flows.step_prompt(tools.FLOWS, session)}"
+    if tools.FLOWS:
+        return f"{base}\n\n{flows.catalog_prompt(tools.FLOWS)}"
+    return base
 
 
 @dataclass
@@ -51,7 +57,7 @@ def handle_tool_call(tool_call, session: Session) -> Dict[str, Any]:
             "arguments": tool_call.function.arguments,
             "result": {"success": False, "error": "Tool arguments were not valid JSON"},
         }
-    return {"name": name, "arguments": arguments, "result": execute_function(name, arguments, session)}
+    return {"name": name, "arguments": arguments, "result": tools.execute_function(name, arguments, session)}
 
 
 def add_usage(result: Result, usage) -> None:
@@ -69,15 +75,16 @@ def add_usage(result: Result, usage) -> None:
 def get_agent_reply(client: OpenAI, model: str, messages: list, session: Session) -> Result:
     """Call the model, running its tool calls until it replies with text.
 
-    Mutates `messages` with the assistant and tool turns. API errors (openai.OpenAIError) are raised
+    The system prompt (messages[0]) and the tool list are rebuilt before every model call. Mutates `messages` with the assistant and tool turns. API errors (openai.OpenAIError) are raised
     for the caller to handle.
     """
     start = time.perf_counter()
     result = Result()
 
     for _ in range(MAX_TOOL_ROUNDS):
+        messages[0]["content"] = build_system_prompt(date.today(), session)
         model_start = time.perf_counter()
-        response = client.chat.completions.create(model=model, messages=messages, tools=TOOLS)
+        response = client.chat.completions.create(model=model, messages=messages, tools=tools.tools_for(session))
         result.timings["model"] += time.perf_counter() - model_start
         add_usage(result, response.usage)
         message = response.choices[0].message

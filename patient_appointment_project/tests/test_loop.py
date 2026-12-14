@@ -9,11 +9,11 @@ from conftest import FakeClient, response, tool_call
 
 
 def new_messages():
-    return [{"role": "system", "content": loop.build_system_prompt(date(2026, 1, 5))}]
+    return [{"role": "system", "content": loop.build_system_prompt(date(2026, 1, 5), Session())}]
 
 
 def test_system_prompt_includes_weekday_and_date():
-    assert "Monday, 2026-01-05" in loop.build_system_prompt(date(2026, 1, 5))
+    assert "Monday, 2026-01-05" in loop.build_system_prompt(date(2026, 1, 5), Session())
 
 
 def test_plain_reply_without_tools():

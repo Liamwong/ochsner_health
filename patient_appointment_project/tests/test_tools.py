@@ -18,10 +18,11 @@ def test_execute_function_wrong_arguments(ping_tool):
     assert result["error"].startswith("Invalid arguments for ping")
 
 
-def test_execute_function_catches_tool_exceptions(monkeypatch):
+def test_execute_function_catches_tool_exceptions(monkeypatch, ping_tool):
     def broken(session, **_):
         raise ValueError("boom")
 
     monkeypatch.setitem(tools.FUNCTIONS, "ping", broken)
 
     assert tools.execute_function("ping", {}, Session()) == {"success": False, "error": "ping failed: boom"}
+

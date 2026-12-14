@@ -85,7 +85,7 @@ def test_tool_passes_model_arguments_through(api):
 def test_loop_replies_with_utterance_without_another_model_call(api):
     arguments = {"reason": "medical_advice", "summary": "Chest pain.", "utterance": UTTERANCE}
     client = FakeClient([response(tool_calls=[tool_call("handoff", arguments)])])  # a second model call would fail
-    messages = [{"role": "system", "content": loop.build_system_prompt(date(2026, 1, 5))}]
+    messages = [{"role": "system", "content": loop.build_system_prompt(date(2026, 1, 5), Session())}]
 
     result = loop.get_agent_reply(client, "m", messages, Session())
 

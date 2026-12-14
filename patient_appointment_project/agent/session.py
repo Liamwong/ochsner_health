@@ -1,7 +1,7 @@
 """State the code owns for one conversation. Tools read and write it; the model never sees it directly."""
 
-from dataclasses import dataclass
-from typing import Optional
+from dataclasses import dataclass, field
+from typing import Any, Dict, Optional
 
 
 @dataclass
@@ -9,6 +9,9 @@ class Session:
     patient_id: Optional[str] = None  # set once the patient is verified; attached to API calls by code
     handoff_id: Optional[str] = None  # set by a successful handoff, which ends the conversation
     handoff_utterance: Optional[str] = None  # what the assistant says to the user as it hands off
+    flow: Optional[str] = None  # current flow; None means general mode (catalog, start_flow)
+    step: Optional[str] = None  # current step within the flow
+    flow_data: Dict[str, Any] = field(default_factory=dict)  # e.g. offered slots; dropped when the flow ends
 
     @property
     def ended(self) -> bool:

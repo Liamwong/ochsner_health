@@ -90,7 +90,6 @@ def describe_api_error(error: openai.OpenAIError) -> str:
 def answer(client, settings: Settings, text: str, messages: list, session: Session, debug: bool) -> bool:
     """Run one turn. A failed turn is rolled back so the history never holds a half-finished exchange.
     Returns True on success."""
-    messages[0]["content"] = build_system_prompt(date.today())
     checkpoint = len(messages)
     messages.append({"role": "user", "content": text})
     failure = None
@@ -137,8 +136,8 @@ def main() -> None:
     args = parse_args()
     settings = load_settings(args.provider, args.model)
     client = make_client(settings)
-    messages = [{"role": "system", "content": build_system_prompt(date.today())}]
     session = Session()
+    messages = [{"role": "system", "content": build_system_prompt(date.today(), session)}]
 
     if settings.needs_key:
         console.print(
