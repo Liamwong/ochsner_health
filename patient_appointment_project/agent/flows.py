@@ -2,7 +2,9 @@
 
     flows/<flow>/flow.md                  the entry point: marks the folder as a flow (frontmatter below)
     flows/<flow>/steps/<step>.md          one file per step
-    flows/<flow>/functions/__init__.py    the flow's functions: FUNCTIONS (name -> callable) and SCHEMAS (name -> schema)
+    flows/<flow>/functions/<name>.py      one flow function per file: `def <name>(session, ...)` plus its SCHEMA
+
+There is no registry: a step lists function names, and the loader opens functions/<name>.py for each.
 
 flow.md frontmatter (any body is notes for maintainers; the model never sees it):
 
@@ -15,7 +17,7 @@ Each step file has YAML frontmatter and a prompt body:
 
     ---
     summary: Verify the patient's identity.  # one line for the catalog outline
-    functions: [search_patient]     # this flow's functions the model may call in this step
+    functions: [search_patient]     # functions/<name>.py files the model may call in this step
     transitions:                    # outcome returned by a function -> next step, or `exit` when the flow is done
       one_match: choose_specialty
     ---
@@ -76,26 +78,29 @@ def parse_frontmatter(path: Path) -> tuple:
     return yaml.safe_load(frontmatter) or {}, body.strip()
 
 
-def load_functions(flow_dir: Path) -> tuple:
-    """Import flows/<flow>/functions/__init__.py by path. Returns (FUNCTIONS, SCHEMAS); empty if the flow has none."""
-    path = flow_dir / "functions" / "__init__.py"
+def load_function(flow_dir: Path, name: str) -> tuple:
+    """Import flows/<flow>/functions/<name>.py by path. Returns (function, SCHEMA). Raises ValueError if the file,
+    the function or its SCHEMA is missing, or the SCHEMA names a different function."""
+    path = flow_dir / "functions" / f"{name}.py"
     if not path.exists():
-        return {}, {}
-    spec = importlib.util.spec_from_file_location(f"flows.{flow_dir.name}.functions", path)
+        raise ValueError(f"flow {flow_dir.name}: function {name} has no file functions/{name}.py")
+    spec = importlib.util.spec_from_file_location(f"flows.{flow_dir.name}.functions.{name}", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return getattr(module, "FUNCTIONS", {}), getattr(module, "SCHEMAS", {})
+    func, schema = getattr(module, name, None), getattr(module, "SCHEMA", None)
+    if not callable(func) or schema is None:
+        raise ValueError(f"flow {flow_dir.name}: functions/{name}.py needs a function {name} and a SCHEMA")
+    if schema["function"]["name"] != name:
+        raise ValueError(f"flow {flow_dir.name}: functions/{name}.py SCHEMA is named {schema['function']['name']}")
+    return func, schema
 
 
 def load_flow(flow_dir: Path) -> Flow:
-    """Load one flow and check it: an entry step that exists, a description, a schema for every function, steps
-    only use the flow's own functions, and transitions go to real steps. Raises ValueError, so mistakes show up
-    at startup."""
+    """Load one flow and check it: an entry step that exists, a description, a summary per step, a file with a
+    function and SCHEMA for every function a step names, and transitions to real steps. Raises ValueError, so
+    mistakes show up at startup."""
     flow = flow_dir.name
     meta, _ = parse_frontmatter(flow_dir / "flow.md")
-    functions, schemas = load_functions(flow_dir)
-    if set(functions) != set(schemas):
-        raise ValueError(f"flow {flow}: FUNCTIONS and SCHEMAS don't match ({sorted(set(functions) ^ set(schemas))})")
     steps = {}
     for path in sorted((flow_dir / "steps").glob("*.md")):
         step_meta, prompt = parse_frontmatter(path)
@@ -106,12 +111,13 @@ def load_flow(flow_dir: Path) -> Flow:
         raise ValueError(f"flow {flow}: flow.md entry {meta.get('entry')!r} is not a step")
     if not meta.get("description"):
         raise ValueError(f"flow {flow}: flow.md needs a description")
+    functions, schemas = {}, {}
     for step in steps.values():
         if not step.summary:
             raise ValueError(f"flow {flow}, step {step.name}: missing summary")
         for name in step.functions:
             if name not in functions:
-                raise ValueError(f"flow {flow}, step {step.name}: unknown function {name}")
+                functions[name], schemas[name] = load_function(flow_dir, name)
         for outcome, target in step.transitions.items():
             if target != EXIT and target not in steps:
                 raise ValueError(f"flow {flow}, step {step.name}: outcome {outcome} goes to unknown step {target}")

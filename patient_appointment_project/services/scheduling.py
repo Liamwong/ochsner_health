@@ -60,3 +60,8 @@ def describe_slot(slot: Dict[str, Any], names: Dict[str, str]) -> Dict[str, Any]
 
 def describe_slots(slots: List[Dict[str, Any]], names: Dict[str, str]) -> List[Dict[str, Any]]:
     return [describe_slot(slot, names) for slot in slots]
+
+
+def remaining_slots(session: Session) -> List[Dict[str, Any]]:
+    """The slots still on offer in this booking (flow_data["offered"]), ready to show."""
+    return describe_slots(list(session.flow_data.get("offered", {}).values()), session.flow_data.get("names", {}))

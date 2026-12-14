@@ -31,27 +31,25 @@ SHOW PROMPT BODY
 """
 
 
-FUNCTIONS_PY = """
+LOOKUP_PY = """
 def lookup(session, outcome):
     return {"success": True, "outcome": outcome}
 
 
-FUNCTIONS = {"lookup": lookup}
-
-SCHEMAS = {"lookup": {"type": "function", "function": {
-    "name": "lookup", "parameters": {"type": "object", "properties": {"outcome": {"type": "string"}}}}}}
+SCHEMA = {"type": "function", "function": {
+    "name": "lookup", "parameters": {"type": "object", "properties": {"outcome": {"type": "string"}}}}}
 """
 
 
-def write_flow(root, name="demo", flow_md=FLOW_MD, functions_py=FUNCTIONS_PY, **steps):
-    """Write flows/<name>/flow.md, steps/<step>.md for each step, and functions/__init__.py. Returns root."""
+def write_flow(root, name="demo", flow_md=FLOW_MD, lookup_py=LOOKUP_PY, **steps):
+    """Write flows/<name>/flow.md, steps/<step>.md for each step, and functions/lookup.py. Returns root."""
     (root / name / "steps").mkdir(parents=True)
     (root / name / "flow.md").write_text(flow_md)
     for step, text in steps.items():
         (root / name / "steps" / f"{step}.md").write_text(text)
-    if functions_py is not None:
+    if lookup_py is not None:
         (root / name / "functions").mkdir()
-        (root / name / "functions" / "__init__.py").write_text(functions_py)
+        (root / name / "functions" / "lookup.py").write_text(lookup_py)
     return root
 
 
@@ -79,7 +77,7 @@ def test_loads_flow_with_entry_description_and_steps(demo):
 
 @pytest.mark.parametrize("steps, message", [
     ({"show": SHOW}, "entry 'ask' is not a step"),
-    ({"ask": ASK.replace("[lookup]", "[nope]"), "show": SHOW}, "unknown function nope"),
+    ({"ask": ASK.replace("[lookup]", "[nope]"), "show": SHOW}, "function nope has no file functions/nope.py"),
     ({"ask": ASK.replace("found: show", "found: missing"), "show": SHOW}, "unknown step missing"),
     ({"ask": ASK, "show": "no frontmatter"}, "missing YAML frontmatter"),
 ])
@@ -88,16 +86,20 @@ def test_broken_flows_fail_at_load(tmp_path, steps, message):
         flows.load_flows(write_flow(tmp_path, **steps))
 
 
-def test_function_without_schema_fails_at_load(tmp_path):
-    functions_py = FUNCTIONS_PY.replace('SCHEMAS = {"lookup"', 'SCHEMAS_UNUSED = {"lookup"') + "\nSCHEMAS = {}\n"
-    with pytest.raises(ValueError, match="FUNCTIONS and SCHEMAS don't match"):
-        flows.load_flows(write_flow(tmp_path, functions_py=functions_py, ask=ASK, show=SHOW))
+@pytest.mark.parametrize("lookup_py, message", [
+    (LOOKUP_PY.replace("SCHEMA = ", "NOT_SCHEMA = "), "needs a function lookup and a SCHEMA"),
+    (LOOKUP_PY.replace("def lookup(", "def look_up("), "needs a function lookup and a SCHEMA"),
+    (LOOKUP_PY.replace('"name": "lookup"', '"name": "other"'), "SCHEMA is named other"),
+])
+def test_broken_function_file_fails_at_load(tmp_path, lookup_py, message):
+    with pytest.raises(ValueError, match=message):
+        flows.load_flows(write_flow(tmp_path, lookup_py=lookup_py, ask=ASK, show=SHOW))
 
 
 def test_step_cannot_use_another_flows_function(tmp_path):
     write_flow(tmp_path, name="other", ask=ASK, show=SHOW)
-    with pytest.raises(ValueError, match="unknown function lookup"):
-        flows.load_flows(write_flow(tmp_path, name="plain", functions_py=None, ask=ASK, show=SHOW))
+    with pytest.raises(ValueError, match="function lookup has no file"):
+        flows.load_flows(write_flow(tmp_path, name="plain", lookup_py=None, ask=ASK, show=SHOW))
 
 
 def test_flow_md_needs_a_description(tmp_path):

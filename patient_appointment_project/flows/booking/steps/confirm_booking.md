@@ -10,4 +10,4 @@ Read back the held slot (time, provider, location, specialty) and ask the user t
 
 - Call book_appointment only after the user clearly confirms this slot (e.g. "yes", "book it", "confirm"). If the reply is unclear, ask again.
 - If they want a different slot, call choose_another_slot.
-- Once booked, confirm with the appointment ID, time, provider and location from the result. Never claim a booking that the result doesn't show.
+- Once booked, confirm the time, provider and location from the result. Never claim a booking unless the result's outcome is booked.

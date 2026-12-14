@@ -1,7 +1,7 @@
 """State the code owns for one conversation. Tools read and write it; the model never sees it directly."""
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 
 @dataclass
@@ -9,6 +9,7 @@ class Session:
     patient_id: Optional[str] = None  # set once the patient is verified; attached to API calls by code
     patient_first_name: Optional[str] = None  # the only patient detail the model sees, for greeting
     identity_misses: int = 0  # failed phone + DOB lookups; the second one hands off (identity_unclear)
+    booked_appointment_ids: List[str] = field(default_factory=list)  # internal proof of bookings; never shown to the user
     handoff_id: Optional[str] = None  # set by a successful handoff, which ends the conversation
     handoff_utterance: Optional[str] = None  # what the assistant says to the user as it hands off
     flow: Optional[str] = None  # current flow; None means general mode (catalog, start_flow)

@@ -189,20 +189,46 @@ def test_cannot_book_before_confirm_step(api):
     assert not calls_to(api, "/appointments")
 
 
-def test_books_the_held_slot_with_confirmed_true(api):
-    api.routes[("POST", "/appointments")] = {"success": True, "appointment": {
-        "appointmentId": "appt_1", "patientId": "pat_1001", "providerId": "prov_2001", "specialty": "primary_care",
-        "location": "downtown", "startTime": "2026-12-21T09:00:00-05:00", "status": "scheduled"}}
+BOOKED = {"appointmentId": "appt_1", "patientId": "pat_1001", "providerId": "prov_2001", "specialty": "primary_care",
+          "location": "downtown", "startTime": "2026-12-21T09:00:00-05:00", "status": "scheduled"}
+
+
+def held_slot_session(api, appointment_response):
+    api.routes[("POST", "/appointments")] = appointment_response
     session = verified_session()
     run(session, "find_availability", specialty="primary_care")
     run(session, "select_slot", slot_id="slot_4001")
     assert session.step == "confirm_booking"
+    return session
+
+
+def test_books_the_held_slot_and_keeps_the_id_internal(api):
+    session = held_slot_session(api, {"success": True, "appointment": BOOKED})
 
     result = run(session, "book_appointment")
 
     assert calls_to(api, "/appointments")[0]["body"] == {"patientId": "pat_1001", "slotId": "slot_4001", "confirmed": True}
-    assert result["appointment"]["appointment_id"] == "appt_1"
+    assert result["outcome"] == "booked" and result["appointment"]["provider"] == "Dr. Elena Brooks"
+    assert "appt_1" not in str(result)
+    assert session.booked_appointment_ids == ["appt_1"]
     assert session.flow is None and session.patient_id == "pat_1001"
+
+
+@pytest.mark.parametrize("appointment", [
+    {**BOOKED, "appointmentId": None},
+    {**BOOKED, "status": "pending"},
+    {**BOOKED, "patientId": "pat_9999"},
+    {**BOOKED, "providerId": "prov_2002"},
+    None,
+])
+def test_unconfirmable_booking_is_not_claimed_and_hands_off(api, appointment):
+    session = held_slot_session(api, {"success": True, "appointment": appointment})
+
+    result = run(session, "book_appointment")
+
+    assert result["success"] is False and result.get("outcome") != "booked"
+    assert session.booked_appointment_ids == []
+    assert session.ended and calls_to(api, "/handoffs")[0]["body"]["reason"] == "api_failure"
 
 
 def test_slot_taken_returns_to_remaining_slots(api):

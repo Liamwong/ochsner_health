@@ -1,9 +1,8 @@
-"""provider_lookup flow functions."""
-
 from typing import Any, Dict, Optional
 
 from agent.session import Session
 from services.scheduling import LOCATIONS, SPECIALTIES, call_api
+from services.tool_schema import function_schema
 
 
 def search_providers(session: Session, specialty: Optional[str] = None, location: Optional[str] = None) -> Dict[str, Any]:
@@ -19,24 +18,7 @@ def search_providers(session: Session, specialty: Optional[str] = None, location
     return {"success": True, "outcome": "found" if providers else "none", "providers": providers}
 
 
-FUNCTIONS = {
-    "search_providers": search_providers,
-}
-
-SCHEMAS = {
-    "search_providers": {
-        "type": "function",
-        "function": {
-            "name": "search_providers",
-            "description": "Search providers. Pass a specialty, a location, or both.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "specialty": {"type": "string", "enum": SPECIALTIES},
-                    "location": {"type": "string", "enum": LOCATIONS},
-                },
-                "additionalProperties": False,
-            },
-        },
-    },
-}
+SCHEMA = function_schema(
+    "search_providers", "Search providers. Pass a specialty, a location, or both.",
+    {"specialty": {"type": "string", "enum": SPECIALTIES}, "location": {"type": "string", "enum": LOCATIONS}},
+)
